@@ -510,7 +510,7 @@ def _quote_literals(
         new_literal.append(True)
         run.clear()
 
-    for token, is_literal in zip(tokens, literal):
+    for token, is_literal in zip(tokens, literal, strict=True):
         if (
             is_literal
             and len(token) == 1
