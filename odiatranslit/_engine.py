@@ -19,10 +19,22 @@ from dataclasses import dataclass, field
 from functools import cache
 from typing import Literal
 
-from .schemes import TABLES, SchemeTable
+from .schemes import RHA, RRA, TABLES, SchemeTable
 
-Scheme = Literal["ISO15919", "Hunterian", "ITRANS"]
-SCHEMES: tuple[Scheme, ...] = ("ISO15919", "Hunterian", "ITRANS")
+Scheme = Literal["ISO15919", "Hunterian", "ITRANS", "PRAHARAJA"]
+SCHEMES: tuple[Scheme, ...] = ("ISO15919", "Hunterian", "ITRANS", "PRAHARAJA")
+
+# Output styles for ଡ଼ / ଢ଼ in PRAHARAJA. Only "dictionary" decodes back
+# exactly: "rḍ" also reads as ର୍ଡ, and "ṛ" + u also reads as ୃ.
+RraStyle = Literal["dictionary", "plain", "dot"]
+RRA_STYLES: dict[RraStyle, tuple[str, str]] = {
+    "dictionary": (
+        TABLES["PRAHARAJA"]["consonants"][RRA],
+        TABLES["PRAHARAJA"]["consonants"][RHA],
+    ),
+    "plain": ("rḍ", "rḍh"),
+    "dot": ("ṛ", "ṛh"),
+}
 
 HALANT = "୍"
 NUKTA = "\u0b3c"
@@ -32,6 +44,7 @@ NUKTA_MARKS: dict[Scheme, str] = {
     "ISO15919": "\u00b7",
     "Hunterian": "",
     "ITRANS": "`",
+    "PRAHARAJA": "\u00b7",
 }
 
 # Separator used to split tokens that would otherwise merge,
@@ -40,7 +53,12 @@ NUKTA_MARKS: dict[Scheme, str] = {
 SEPARATORS: dict[Scheme, str] = {
     "ISO15919": ":",
     "ITRANS": "_",
+    "PRAHARAJA": "-",
 }
+
+# Schemes whose Roman spellings carry combining marks and so are
+# NFC-normalised before decoding.
+NFC_INPUT_SCHEMES: frozenset[Scheme] = frozenset({"ISO15919", "PRAHARAJA"})
 
 # Internal sentinel used only while encoding. It is never emitted in the
 # final Roman string; _join_tokens turns it into a separator when needed.
@@ -298,6 +316,30 @@ def _get_table(scheme: Scheme) -> SchemeTable:
         raise ValueError(f"unknown scheme {scheme!r}; supported: {SCHEMES}") from None
 
 
+def _capitalise(token: str) -> str:
+    """Uppercase the first character, keeping any combining marks after it."""
+    return token[:1].upper() + token[1:]
+
+
+def _capitalise_lines(tokens: list[str], literal: list[bool]) -> list[str]:
+    """Capitalise the first Roman token of every line, as in headwords."""
+    result = list(tokens)
+    line_start = True
+
+    for i, token in enumerate(result):
+        if literal[i]:
+            if "\n" in token:
+                line_start = True
+            elif not token.isspace():
+                line_start = False
+        elif token and token != HALANT_MARK:
+            if line_start:
+                result[i] = _capitalise(token)
+            line_start = False
+
+    return result
+
+
 def _nfc_odia(text: str) -> str:
     """Normalise only the Odia runs; leave everything else unchanged."""
     return ODIA_RUN.sub(
@@ -382,6 +424,11 @@ def _reverse_index(scheme: Scheme) -> _ReverseIndex:
         for alias, canonical in ITRANS_ALIASES.items():
             entries[alias] = entries[canonical]
 
+    # Dictionary headwords start with a capital letter, so accept that too.
+    if scheme == "PRAHARAJA":
+        for roman in list(entries):
+            entries.setdefault(_capitalise(roman), entries[roman])
+
     # Longest first, so "kh" is tried before "k".
     tokens = tuple(sorted(entries, key=len, reverse=True))
 
@@ -413,7 +460,7 @@ def _prepare(text: str, scheme: Scheme, reversible: bool) -> str:
     """
     # In reversible ITRANS an ASCII digit would be ambiguous,
     # so Odia digits are only converted when a round-trip is not required.
-    if scheme == "Hunterian" or (scheme == "ITRANS" and not reversible):
+    if scheme == "Hunterian" or (scheme in ("ITRANS", "PRAHARAJA") and not reversible):
         text = text.translate(ODIA_DIGITS)
 
     text = _nfc_odia(text)
@@ -513,6 +560,18 @@ def _join_tokens(
         out.append(token)
 
         nxt = i + 1
+
+        # The dictionary always hyphenates a + a, e.g. ରଅଣୀ -> "ra-aṇī".
+        if (
+            scheme == "PRAHARAJA"
+            and token.lower() == "a"
+            and nxt < len(tokens)
+            and tokens[nxt] == "a"
+            and not literal[i]
+            and not literal[nxt]
+        ):
+            out.append(sep)
+            continue
         if (
             literal[i]
             or nxt >= len(tokens)

@@ -4,6 +4,7 @@ Examples:
     odiatranslit "ଓଡ଼ିଆ"                    # -> ōṛiā
     odiatranslit "ନମସ୍କାର" -s Hunterian      # -> namaskara
     odiatranslit -r "namaskAra" -s ITRANS   # -> ନମସ୍କାର
+    odiatranslit "ଯମ" -s PRAHARAJA --capitalize   # -> J̄ama
     odiatranslit -i input.txt -o output.txt
     echo "ଜଗନ୍ନାଥ" | odiatranslit
 """
@@ -14,7 +15,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from ._engine import SCHEMES
+from ._engine import RRA_STYLES, SCHEMES
 from .api import from_roman, to_roman
 
 
@@ -44,7 +45,20 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--reversible",
         action="store_true",
-        help="escape output so it converts back exactly (ISO15919 / ITRANS)",
+        help="escape output so it converts back exactly "
+        "(ISO15919 / ITRANS / PRAHARAJA)",
+    )
+    parser.add_argument(
+        "--rra-style",
+        choices=tuple(RRA_STYLES),
+        default="dictionary",
+        help="PRAHARAJA only: write ଡ଼/ଢ଼ as ṟḍ̠/ṟḍ̠ẖ (dictionary), "
+        "rḍ/rḍh (plain) or ṛ/ṛh (dot) (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--capitalize",
+        action="store_true",
+        help="PRAHARAJA only: capitalise the first letter of each line",
     )
     parser.add_argument(
         "-i",
@@ -81,7 +95,13 @@ def _read_text(args: argparse.Namespace, parser: argparse.ArgumentParser) -> str
 def _convert(text: str, args: argparse.Namespace) -> str:
     if args.reverse:
         return from_roman(text, args.scheme)
-    return to_roman(text, args.scheme, reversible=args.reversible)
+    return to_roman(
+        text,
+        args.scheme,
+        reversible=args.reversible,
+        rra_style=args.rra_style,
+        capitalize=args.capitalize,
+    )
 
 
 def _ensure_utf8_stdout() -> None:
@@ -97,6 +117,13 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.reverse and args.reversible:
         parser.error("--reversible only applies to Odia -> Roman")
+    uses_praharaja_options = args.rra_style != "dictionary" or args.capitalize
+    if uses_praharaja_options and args.scheme != "PRAHARAJA":
+        parser.error("--rra-style and --capitalize only apply to PRAHARAJA")
+    if uses_praharaja_options and args.reverse:
+        parser.error("--rra-style and --capitalize only apply to Odia -> Roman")
+    if args.reversible and args.rra_style != "dictionary":
+        parser.error("--reversible needs --rra-style dictionary")
     if args.reversible and args.scheme == "Hunterian":
         print("note: Hunterian is lossy; --reversible has no effect", file=sys.stderr)
 

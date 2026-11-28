@@ -1,12 +1,13 @@
 """Public transliteration API for Odia <-> Roman script.
 
-Reversible mode (ISO15919 / ITRANS only)
-----------------------------------------
+Reversible mode (ISO15919 / ITRANS / PRAHARAJA only)
+----------------------------------------------------
 When reversible=True:
 - Adjacent tokens that would otherwise merge are separated with the
-  scheme separator (':' or '_').
-- Literal text that the decoder could misread is quoted as :{...:} or _{..._}.
-- Literal separators are doubled (:: / __).
+  scheme separator (':', '_' or '-').
+- Literal text that the decoder could misread is quoted as :{...:},
+  _{..._} or -{...-}.
+- Literal separators are doubled (:: / __ / --).
 - Round-trip identity holds for the Odia runs after NFC normalisation.
 Hunterian never supports reversible mode.
 """
@@ -15,10 +16,15 @@ from __future__ import annotations
 
 from ._engine import (
     ITRANS_ALIASES,
+    NFC_INPUT_SCHEMES,
+    RRA_STYLES,
     SEPARATORS,
+    RraStyle,
     Scheme,
     _Decoder,
     _Encoder,
+    _capitalise,
+    _capitalise_lines,
     _first_wins,
     _get_table,
     _join_tokens,
@@ -28,6 +34,7 @@ from ._engine import (
     _quote_literals,
     _reverse_index,
 )
+from .schemes import RHA, RRA
 
 # ---------------------------------------------------------------------------
 # Core functions
@@ -39,6 +46,8 @@ def to_roman(
     scheme: Scheme = "ISO15919",
     *,
     reversible: bool = False,
+    rra_style: RraStyle = "dictionary",
+    capitalize: bool = False,
 ) -> str:
     """Transliterate Odia text into Roman script.
 
@@ -53,14 +62,24 @@ def to_roman(
         text (str): Odia or mixed-language text to transliterate.
         scheme (Scheme, optional): Romanisation scheme to use:
             ``"ISO15919"`` (academic diacritics, reversible),
-            ``"Hunterian"`` (plain ASCII, lossy), or ``"ITRANS"``
-            (case-sensitive ASCII, reversible). Defaults to ``"ISO15919"``.
-        reversible (bool, optional): ISO15919 and ITRANS only. Escapes any
+            ``"Hunterian"`` (plain ASCII, lossy), ``"ITRANS"``
+            (case-sensitive ASCII, reversible), or ``"PRAHARAJA"`` (spelling
+            of the Purnnachandra Odia Bhashakosha, reversible). Defaults to
+            ``"ISO15919"``.
+        reversible (bool, optional): ISO15919, ITRANS and PRAHARAJA only. Escapes any
             literal text or stray signs that ``from_roman`` could misread, so
             that ``from_roman(to_roman(s, scheme, reversible=True), scheme) == s``
             (when Odia runs are compared in NFC). Literal separators are
             doubled (``::`` / ``__``) and ambiguous non-Odia runs are wrapped
             as ``:{...:}`` / ``_{..._}``. Ignored for Hunterian. Defaults to
+            ``False``.
+        rra_style (RraStyle, optional): PRAHARAJA only. How ``ଡ଼`` / ``ଢ଼``
+            are written: ``"dictionary"`` (``ṟḍ̠`` / ``ṟḍ̠ẖ``), ``"plain"``
+            (``rḍ`` / ``rḍh``) or ``"dot"`` (``ṛ`` / ``ṛh``). Only
+            ``"dictionary"`` can be used with ``reversible=True``. Defaults
+            to ``"dictionary"``.
+        capitalize (bool, optional): PRAHARAJA only. Capitalise the first
+            letter of each line, as in the dictionary headwords. Defaults to
             ``False``.
 
     Returns:
@@ -68,15 +87,20 @@ def to_roman(
 
     Notes:
         - Odia digits (``୦``–``୯``) become ASCII digits in Hunterian, and in
-          ITRANS unless ``reversible=True``. ISO15919 keeps them as Odia
+          ITRANS and PRAHARAJA unless ``reversible=True``. ISO15919 keeps them as Odia
           digits.
         - ``ଡ଼`` and ``ଢ଼`` use their dedicated spellings (``ṛ``/``ṛh``,
           ``.D``/``.Dh``, or ``r``/``rh``). A nukta (``଼``) on any other
           character is written as ``"·"`` (ISO15919) or ``"`"`` (ITRANS),
           and dropped in Hunterian.
 
+        - PRAHARAJA always hyphenates ``a`` + ``a`` (``ରଅଣୀ`` ->
+          ``"ra-aṇī"``), as the dictionary does.
+
     Raises:
-        ValueError: If ``scheme`` is not supported.
+        ValueError: If ``scheme`` is not supported, if ``rra_style`` or
+            ``capitalize`` is used with a scheme other than PRAHARAJA, or if
+            a non-default ``rra_style`` is combined with ``reversible=True``.
 
     Examples:
         >>> to_roman("ଓଡ଼ିଆ")
@@ -92,6 +116,19 @@ def to_roman(
     sep = SEPARATORS.get(scheme)
     escape = reversible and sep is not None
 
+    if rra_style not in RRA_STYLES:
+        raise ValueError(
+            f"unknown rra_style {rra_style!r}; supported: {tuple(RRA_STYLES)}"
+        )
+    if scheme != "PRAHARAJA" and (rra_style != "dictionary" or capitalize):
+        raise ValueError("rra_style and capitalize only apply to PRAHARAJA")
+    if reversible and rra_style != "dictionary":
+        raise ValueError('reversible=True needs rra_style="dictionary"')
+
+    if rra_style != "dictionary":
+        rra, rha = RRA_STYLES[rra_style]
+        table = {**table, "consonants": {**table["consonants"], RRA: rra, RHA: rha}}
+
     encoder = _Encoder(table, scheme, sep, escape)
     for ch in _prepare(text, scheme, reversible):
         encoder.feed(ch)
@@ -100,6 +137,9 @@ def to_roman(
 
     tokens = encoder.out
     literal = encoder.literal
+
+    if capitalize:
+        tokens = _capitalise_lines(tokens, literal)
 
     if escape:
         tokens, literal = _quote_literals(tokens, literal, scheme)
@@ -124,6 +164,10 @@ def from_roman(text: str, scheme: Scheme = "ISO15919") -> str:
           (``aa``, ``ii``, ``uu``, ``R^i``, ``R^I``, ``L^i``, ``L^I``) and
           recognises ``_`` boundaries, ``__`` literal underscores, and
           ``_{..._}`` quotes.
+        - **PRAHARAJA**: Normalises diacritics like ISO15919, accepts
+          capitalised headwords (``"J̄ama"``), and recognises ``-``
+          boundaries, ``--`` literal hyphens, and ``-{...-}`` quotes. Only
+          the default ``ṟḍ̠`` / ``ṟḍ̠ẖ`` spellings decode to ``ଡ଼`` / ``ଢ଼``.
         - **Hunterian**: Best-effort decoding only. Prefers common Odia
           letters for shared spellings (``ନ``, ``ତ``, ``ଥ``, ``ଦ``, ``ଧ``)
           and reads ``"ri"``/``"li"`` as consonant + vowel (e.g. ``"kri"`` ->
@@ -134,7 +178,8 @@ def from_roman(text: str, scheme: Scheme = "ISO15919") -> str:
     Args:
         text (str): Romanised Odia or mixed-language text to convert.
         scheme (Scheme, optional): Romanisation scheme used in ``text``.
-            One of ``"ISO15919"``, ``"Hunterian"``, or ``"ITRANS"``. Defaults
+            One of ``"ISO15919"``, ``"Hunterian"``, ``"ITRANS"``, or
+            ``"PRAHARAJA"``. Defaults
             to ``"ISO15919"``.
 
     Returns:
@@ -162,9 +207,12 @@ def from_roman(text: str, scheme: Scheme = "ISO15919") -> str:
     if scheme == "ITRANS":
         for alias, canonical in ITRANS_ALIASES.items():
             matras[alias] = matras[canonical]
+    if scheme == "PRAHARAJA":
+        for roman in list(matras):
+            matras.setdefault(_capitalise(roman), matras[roman])
 
     sep = SEPARATORS.get(scheme)
-    if scheme == "ISO15919" and sep is not None:
+    if scheme in NFC_INPUT_SCHEMES and sep is not None:
         text = _nfc_outside_quotes(text, sep)
 
     decoder = _Decoder(
@@ -190,6 +238,8 @@ def transliterate(
     *,
     reverse: bool = False,
     reversible: bool = False,
+    rra_style: RraStyle = "dictionary",
+    capitalize: bool = False,
 ) -> str:
     """Transliterate between Odia and Roman script in either direction.
 
@@ -200,19 +250,25 @@ def transliterate(
         text (str): Input text (Odia when ``reverse=False``, Roman when
             ``reverse=True``). Mixed-language text is supported.
         scheme (Scheme, optional): Romanisation scheme (``"ISO15919"``,
-            ``"Hunterian"``, or ``"ITRANS"``). Defaults to ``"ISO15919"``.
+            ``"Hunterian"``, ``"ITRANS"``, or ``"PRAHARAJA"``). Defaults to
+            ``"ISO15919"``.
         reverse (bool, optional): If ``True``, convert Roman -> Odia instead
             of Odia -> Roman. Defaults to ``False``.
         reversible (bool, optional): Only valid when ``reverse=False``.
-            Escapes output for exact round-tripping in ISO15919 or ITRANS.
-            Ignored for Hunterian. Defaults to ``False``.
+            Escapes output for exact round-tripping in ISO15919, ITRANS or
+            PRAHARAJA. Ignored for Hunterian. Defaults to ``False``.
+        rra_style (RraStyle, optional): PRAHARAJA only; see ``to_roman``.
+            Only valid when ``reverse=False``. Defaults to ``"dictionary"``.
+        capitalize (bool, optional): PRAHARAJA only; see ``to_roman``.
+            Only valid when ``reverse=False``. Defaults to ``False``.
 
     Returns:
         str: Transliterated text in the target script.
 
     Raises:
-        ValueError: If ``scheme`` is unknown, or if both ``reverse=True``
-            and ``reversible=True`` are given.
+        ValueError: If ``scheme`` is unknown, if ``reverse=True`` is combined
+            with ``reversible``, ``rra_style`` or ``capitalize``, or if the
+            options are invalid for ``scheme`` (see ``to_roman``).
 
     Examples:
         >>> transliterate("ଓଡ଼ିଆ")
@@ -222,9 +278,17 @@ def transliterate(
     """
     if reverse and reversible:
         raise ValueError("reversible=True only applies when reverse=False")
+    if reverse and (rra_style != "dictionary" or capitalize):
+        raise ValueError("rra_style and capitalize only apply when reverse=False")
     if reverse:
         return from_roman(text, scheme)
-    return to_roman(text, scheme, reversible=reversible)
+    return to_roman(
+        text,
+        scheme,
+        reversible=reversible,
+        rra_style=rra_style,
+        capitalize=capitalize,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -311,3 +375,48 @@ def from_itrans(text: str) -> str:
         'ନମସ୍କାର'
     """
     return from_roman(text, "ITRANS")
+
+
+def to_praharaja(
+    text: str,
+    *,
+    reversible: bool = False,
+    rra_style: RraStyle = "dictionary",
+    capitalize: bool = False,
+) -> str:
+    """Transliterate Odia text using the Purnnachandra Odia Bhashakosha style.
+
+    Shortcut for ``to_roman(text, "PRAHARAJA", ...)``.
+
+    Examples:
+        >>> to_praharaja("ଶାସନ")
+        'ṡāsana'
+        >>> to_praharaja("ରଅଣୀ")
+        'ra-aṇī'
+        >>> to_praharaja("ଯମ", capitalize=True)
+        'J̄ama'
+        >>> to_praharaja("ଓଡ଼ିଆ", rra_style="plain")
+        'orḍiā'
+    """
+    return to_roman(
+        text,
+        "PRAHARAJA",
+        reversible=reversible,
+        rra_style=rra_style,
+        capitalize=capitalize,
+    )
+
+
+def from_praharaja(text: str) -> str:
+    """Transliterate Purnnachandra Odia Bhashakosha style text into Odia.
+
+    Shortcut for ``from_roman(text, "PRAHARAJA")``. Capitalised headwords
+    are accepted.
+
+    Examples:
+        >>> from_praharaja("Ṡāsana")
+        'ଶାସନ'
+        >>> from_praharaja("Gaṟḍ̠ẖāibā")
+        'ଗଢ଼ାଇବା'
+    """
+    return from_roman(text, "PRAHARAJA")

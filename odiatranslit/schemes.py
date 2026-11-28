@@ -1,15 +1,17 @@
-"""Letter tables for the three romanisation schemes.
+"""Letter tables for the romanisation schemes.
 
 ISO 15919 - academic transliteration with diacritics (reversible)
 Hunterian - Government of India style, plain ASCII, lossy
 ITRANS    - ASCII keyboard-friendly spelling (reversible)
+PRAHARAJA - spelling of G. C. Praharaj's Purnnachandra Odia Bhashakosha
+            (reversible)
 
 Every table has the same shape:
     vowels      independent vowel  -> roman
     consonants  bare consonant     -> roman (without the inherent 'a')
     matras      vowel sign         -> roman (replaces the inherent 'a')
     modifiers   ଁ ଂ ଃ ଽ             -> roman
-    schwa       the inherent vowel ('a' in all three schemes)
+    schwa       the inherent vowel ('a' in every scheme)
 
 Adapted from OpenOdia:
 https://github.com/soumendrak/openodia/blob/main/openodia/roman/_tables.py
@@ -129,7 +131,6 @@ ISO15919: SchemeTable = {
 # choose a preferred Odia character for an ambiguous spelling.
 HUNTERIAN: SchemeTable = {
     "schwa": "a",
-
     # Vowel length is not preserved. For example, both ଅ/ଆ become "a",
     # ଇ/ଈ become "i", and ଉ/ଊ become "u".
     "vowels": {
@@ -137,7 +138,6 @@ HUNTERIAN: SchemeTable = {
         "ଋ": "ri", "ଌ": "li", "ୠ": "ri", "ୡ": "li",
         "ଏ": "e", "ଐ": "ai", "ଓ": "o", "ଔ": "au",
     },
-
     # Several consonants deliberately share a spelling. For example,
     # ଞ/ଣ/ନ -> "n", ଟ/ତ -> "t", ଡ/ଦ -> "d", and ଶ/ଷ -> "sh".
     "consonants": {
@@ -150,7 +150,6 @@ HUNTERIAN: SchemeTable = {
         "ଶ": "sh", "ଷ": "sh", "ସ": "s", "ହ": "h",
         RRA: "r", RHA: "rh", YYA: "y",
     },
-
     # As with the independent vowels, vowel length and some other
     # distinctions are intentionally discarded from dependent vowel signs.
     "matras": {
@@ -158,7 +157,6 @@ HUNTERIAN: SchemeTable = {
         "ୃ": "ri", "ୄ": "ri", "ୢ": "li", "ୣ": "li",
         "େ": "e", "ୈ": "ai", "ୋ": "o", "ୌ": "au",
     },
-
     # Modifier spellings are also ambiguous in Hunterian. In particular,
     # chandrabindu and anusvara both become "n", while visarga becomes "h".
     "modifiers": {"ଁ": "n", "ଂ": "n", "ଃ": "h", "ଽ": "'"},
@@ -199,7 +197,6 @@ ITRANS: SchemeTable = {
         "ଶ": "sh", "ଷ": "Sh", "ସ": "s", "ହ": "h",
         RRA: ".D", RHA: ".Dh", YYA: "Y",
     },
-
     # Dependent vowel signs use the same Roman spellings as their
     # corresponding independent vowels.
     "matras": {
@@ -207,10 +204,62 @@ ITRANS: SchemeTable = {
         "ୃ": "RRi", "ୄ": "RRI", "ୢ": "LLi", "ୣ": "LLI",
         "େ": "e", "ୈ": "ai", "ୋ": "o", "ୌ": "au",
     },
-
     # ITRANS uses punctuation and uppercase letters to keep these modifier
     # spellings distinct from ordinary consonant and vowel sequences.
     "modifiers": {"ଁ": ".N", "ଂ": "M", "ଃ": "H", "ଽ": ".a"},
+}
+
+# ---------------------------------------------------------------------------
+# PRAHARAJA
+# ---------------------------------------------------------------------------
+
+# Romanisation based on G. C. Praharaj's Purnnachandra Odia Bhashakosha
+# (Cuttack, 1931-1940), as published by Digital Dictionaries of South Asia:
+# https://dsal.uchicago.edu/dictionaries/praharaj/
+#
+# The dictionary has no published key, so the table was derived from its
+# headwords.
+#
+# Not found in the dictionary, chosen to stay consistent and unambiguous:
+# ଌ/ୢ "ḷu", ୠ/ୄ "ṝu", ୡ/ୣ "ḹu", ଵ "v", ଽ "'".
+#
+# This is the Library of Congress (ALA-LC) Odia table:
+# https://www.loc.gov/catdir/cpso/romanization/odia-oriya.pdf
+
+LINE_BELOW = "\u0320"  # ḍ̠ in ṟḍ̠
+LOW_LINE = "\u0332"  # a̲ in a̲i̱ / a̲u̲
+MACRON_BELOW = "\u0331"  # i̱ in a̲i̱
+
+PRAHARAJA_RRA = "ṟḍ" + LINE_BELOW  # ଡ଼
+PRAHARAJA_RHA = PRAHARAJA_RRA + "ẖ"  # ଢ଼
+PRAHARAJA_AI = "a" + LOW_LINE + "i" + MACRON_BELOW
+PRAHARAJA_AU = "a" + LOW_LINE + "u" + LOW_LINE
+
+PRAHARAJA: SchemeTable = {
+    "schwa": "a",
+    "vowels": {
+        "ଅ": "a", "ଆ": "ā", "ଇ": "i", "ଈ": "ī", "ଉ": "u", "ଊ": "ū",
+        "ଋ": "ṛu", "ଌ": "ḷu", "ୠ": "ṝu", "ୡ": "ḹu",
+        "ଏ": "e", "ଐ": PRAHARAJA_AI, "ଓ": "o", "ଔ": PRAHARAJA_AU,
+    },
+    # ଯ is "j̄", kept apart from ଜ "j"; ଶ is "ṡ", kept apart from ସ "s".
+    "consonants": {
+        "କ": "k", "ଖ": "kh", "ଗ": "g", "ଘ": "gh", "ଙ": "ṅ",  # Gutturals
+        "ଚ": "ch", "ଛ": "chh", "ଜ": "j", "ଝ": "jh", "ଞ": "n" + MACRON,  # Palatals
+        "ଟ": "ṭ", "ଠ": "ṭh", "ଡ": "ḍ", "ଢ": "ḍh", "ଣ": "ṇ",  # Cerebrals
+        "ତ": "t", "ଥ": "th", "ଦ": "d", "ଧ": "dh", "ନ": "n",  # Dentals
+        "ପ": "p", "ଫ": "ph", "ବ": "b", "ଭ": "bh", "ମ": "m",  # Labials
+        "ଯ": "j" + MACRON, "ର": "r", "ଲ": "l", "ଳ": "ḻ", "ଵ": "v", "ୱ": "w",  # Semivowels
+        "ଶ": "ṡ", "ଷ": "sh", "ସ": "s",  # Sibilants
+        "ହ": "h",  # Aspirate
+        RRA: PRAHARAJA_RRA, RHA: PRAHARAJA_RHA, YYA: "y",
+    },
+    "matras": {
+        "ା": "ā", "ି": "i", "ୀ": "ī", "ୁ": "u", "ୂ": "ū",
+        "ୃ": "ṛu", "ୄ": "ṝu", "ୢ": "ḷu", "ୣ": "ḹu",
+        "େ": "e", "ୈ": PRAHARAJA_AI, "ୋ": "o", "ୌ": PRAHARAJA_AU,
+    },
+    "modifiers": {"ଁ": "ñ", "ଂ": "ṁ", "ଃ": "ḥ", "ଽ": "'"},
 }
 # fmt: on
 
@@ -219,4 +268,5 @@ TABLES: dict[str, SchemeTable] = {
     "ISO15919": ISO15919,
     "Hunterian": HUNTERIAN,
     "ITRANS": ITRANS,
+    "PRAHARAJA": PRAHARAJA,
 }
