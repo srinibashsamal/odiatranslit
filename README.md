@@ -111,13 +111,13 @@ from_itrans("namaskAra")  # 'ନମସ୍କାର'
 ```python
 from odiatranslit import to_praharaja, from_praharaja
 
-to_praharaja("ଯମ")                          # 'j̄ama'
-to_praharaja("ଯମ", capitalize=True)         # 'J̄ama'
-to_praharaja("ଓଡ଼ିଆ")                        # 'oṟḍ̠iā'  (dictionary, default)
-to_praharaja("ଓଡ଼ିଆ", rra_style="plain")     # 'orḍiā'
-to_praharaja("ଓଡ଼ିଆ", rra_style="dot")       # 'oṛiā'
-to_praharaja("ରଅଣୀ")                         # 'ra-aṇī'
-from_praharaja("Gaṟḍ̠ẖāibā")                 # 'ଗଢ଼ାଇବା'
+to_praharaja("ଯମ")  # 'j̄ama'
+to_praharaja("ଯମ", capitalize=True)  # 'J̄ama'
+to_praharaja("ଓଡ଼ିଆ")  # 'oṟḍ̠iā'  (dictionary, default)
+to_praharaja("ଓଡ଼ିଆ", rra_style="plain")  # 'orḍiā'
+to_praharaja("ଓଡ଼ିଆ", rra_style="dot")  # 'oṛiā'
+to_praharaja("ରଅଣୀ")  # 'ra-aṇī'
+from_praharaja("Gaṟḍ̠ẖāibā")  # 'ଗଢ଼ାଇବା'
 ```
 
 - `rra_style` sets how ଡ଼ / ଢ଼ are written: `"dictionary"` (`ṟḍ̠` / `ṟḍ̠ẖ`),
@@ -138,7 +138,7 @@ text = "ଜଗନ୍ନାଥ Puri"
 roman = to_roman(text, "ITRANS", reversible=True)  # 'jagannAtha _{Puri_}'
 assert from_roman(roman, "ITRANS") == text
 
-roman = to_roman(text, "PRAHARAJA", reversible=True)    # 'jagannātha -{Puri-}'
+roman = to_roman(text, "PRAHARAJA", reversible=True)  # 'jagannātha -{Puri-}'
 assert from_roman(roman, "PRAHARAJA") == text
 ```
 
