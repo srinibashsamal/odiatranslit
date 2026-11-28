@@ -1,11 +1,11 @@
 # Odia Transliterate
 
-[![CI](https://github.com/srinibashsamal/odiatranslit/actions/workflows/python.yml/badge.svg)](https://github.com/srinibashsamal/odiatranslit/actions/workflows/python.yml)
+[![Tests](https://github.com/srinibashsamal/odiatranslit/actions/workflows/tests.yml/badge.svg)](https://github.com/srinibashsamal/odiatranslit/actions/workflows/tests.yml)
 [![PyPI](https://img.shields.io/pypi/v/odiatranslit.svg)](https://pypi.org/project/odiatranslit/)
-![Python](https://img.shields.io/badge/python-3.10%2B-blue)
+[![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://pypi.org/project/odiatranslit/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![GitHub](https://img.shields.io/badge/GitHub-Source-black?logo=github)](https://github.com/srinibashsamal/odiatranslit)
-[![Open in Streamlit](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://odiatranslitor.streamlit.app/)
+[![Open in Streamlit](https://static.streamlit.io/badges/streamlit_badge_black_red.svg)](https://odiatranslitor.streamlit.app/)
 [![Last commit](https://img.shields.io/github/last-commit/srinibashsamal/odiatranslit)](https://github.com/srinibashsamal/odiatranslit/commits)
 
 Convert [Odia](https://en.wikipedia.org/wiki/Odia_script) text to [Roman (Latin)](https://en.wikipedia.org/wiki/Latin_alphabet) script and back, in pure Python.
